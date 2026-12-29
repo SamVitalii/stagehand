@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct LiveSetBuilderApp: App {
+struct StagehandApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var preview = AudioPreview()
@@ -13,7 +13,7 @@ struct LiveSetBuilderApp: App {
     }
 
     var body: some Scene {
-        Window("Live Set Builder", id: "main") {
+        Window("Stagehand", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(preview)

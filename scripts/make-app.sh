@@ -1,23 +1,23 @@
 #!/bin/bash
-# Builds "Live Set Builder.app" from the Swift package.
+# Builds "Stagehand.app" from the Swift package.
 #
 #   scripts/make-app.sh                 # ad-hoc signed, runs on this Mac
 #   SIGN_IDENTITY="Developer ID Application: …" scripts/make-app.sh
 #                                       # signed for distribution (then notarize, see README)
 #
-# Output: build/Live Set Builder.app
+# Output: build/Stagehand.app
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-APP_NAME="Live Set Builder"
-BUNDLE_ID="${BUNDLE_ID:-local.livesetbuilder.app}"
+APP_NAME="Stagehand"
+BUNDLE_ID="${BUNDLE_ID:-local.stagehand.app}"
 VERSION="${VERSION:-0.1.0}"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"   # "-" = ad-hoc
 APP="build/$APP_NAME.app"
 
 echo "Building (release, Apple Silicon + Intel)…"
-swift build -c release --product LiveSetBuilderApp --arch arm64 --arch x86_64
-BIN="$(swift build -c release --product LiveSetBuilderApp --arch arm64 --arch x86_64 --show-bin-path)/LiveSetBuilderApp"
+swift build -c release --product Stagehand --arch arm64 --arch x86_64
+BIN="$(swift build -c release --product Stagehand --arch arm64 --arch x86_64 --show-bin-path)/Stagehand"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -1,18 +1,18 @@
-# Live Set Builder
+# Stagehand
 
 Builds Ableton Live performance sets from a library of stem folders.
 You pick the songs, and the tool writes a `.als` with every stem routed to the right return track, based on the stem's file name.
 
-Status: working command-line tool (`als-gen`) and a SwiftUI app (`Live Set Builder.app`), both on the same core.
+Status: working command-line tool (`als-gen`) and a SwiftUI app (`Stagehand.app`), both on the same core.
 
 ## The app
 
 ```sh
-scripts/make-app.sh                  # → build/Live Set Builder.app (universal, ad-hoc signed)
-open "build/Live Set Builder.app"
+scripts/make-app.sh                  # → build/Stagehand.app (universal, ad-hoc signed)
+open "build/Stagehand.app"
 ```
 
-For development, open `Package.swift` in Xcode and run the `LiveSetBuilderApp` scheme.
+For development, open `Package.swift` in Xcode and run the `Stagehand` scheme.
 
 - First launch asks for the song library; it's remembered in the same `config.json` as the command-line tool.
 - Tick songs on the left; the set list on the right is the scene and Arrangement order (drag to reorder).
@@ -23,9 +23,9 @@ Distributing to teammates needs a **Developer ID Application** certificate (crea
 
 ```sh
 SIGN_IDENTITY="Developer ID Application: <name> (<team id>)" BUNDLE_ID="<your reverse-DNS id>" scripts/make-app.sh
-ditto -c -k --keepParent "build/Live Set Builder.app" "build/Live Set Builder.zip"
-xcrun notarytool submit "build/Live Set Builder.zip" --keychain-profile <profile> --wait
-xcrun stapler staple "build/Live Set Builder.app"
+ditto -c -k --keepParent "build/Stagehand.app" "build/Stagehand.zip"
+xcrun notarytool submit "build/Stagehand.zip" --keychain-profile <profile> --wait
+xcrun stapler staple "build/Stagehand.app"
 ```
 
 ## Layout
@@ -40,6 +40,7 @@ The rules and template live inside the library, so they travel with the drive an
 The template sits in its own project folder because Live only saves sets inside one; a loose `.live-set-builder/template.als` is also accepted.
 To edit it, open it in Live, change returns, outputs or widths, and save. Keep at least one song in it: its first song group and audio track are the patterns for new tracks.
 `.live-set-builder` is hidden in Finder; press Cmd+Shift+. in an Open dialog to see it.
+The `.live-set-builder` and `LiveSetBuilder` folder names come from the tool's first name and stay as they are, so existing libraries and settings keep working.
 
 ## Commands
 
