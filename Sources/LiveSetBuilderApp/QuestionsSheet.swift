@@ -112,22 +112,27 @@ struct QuestionCard: View {
                     Text("Remember for")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.tertiary)
-                    Picker("Remember", selection: $question.scope) {
-                        ForEach(AppModel.Question.Scope.allCases) { Text($0.rawValue).tag($0) }
+                    ScopeSwitch(selection: $question.scope)
+                    // The slot keeps its height for every choice, so the card doesn't jump.
+                    Group {
+                        if question.scope == .rule {
+                            TextField("Pattern", text: $question.pattern)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(Theme.text)
+                                .help("Words that must appear in the stem name; end with * to match the start of a word")
+                        } else {
+                            Text(question.scope == .file ? "Only \(question.stem.url.lastPathComponent)" : "Not saved")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.tertiary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 320)
-                    if question.scope == .rule {
-                        TextField("Pattern", text: $question.pattern)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(Theme.text)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.background.opacity(0.6)))
-                            .help("Words that must appear in the stem name; end with * to match the start of a word")
-                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Theme.background.opacity(question.scope == .rule ? 0.6 : 0.25)))
                 }
                 .transition(.opacity)
             }
@@ -143,7 +148,7 @@ struct QuestionCard: View {
         let selected = question.outcome == outcome
         return Button { question.outcome = outcome } label: {
             HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 7, height: 7)
+                Circle().fill(selected ? Theme.background : color).frame(width: 7, height: 7)
                 Text(title)
             }
             .font(.system(size: 12, weight: selected ? .semibold : .medium))
@@ -156,5 +161,33 @@ struct QuestionCard: View {
         .buttonStyle(.plain)
         .focusable(false)
         .help(help ?? "Send to the \(title) return")
+    }
+}
+
+/// "Remember for" choice in the theme's pill style, the same height as the pattern field.
+struct ScopeSwitch: View {
+    @Binding var selection: AppModel.Question.Scope
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(AppModel.Question.Scope.allCases) { scope in
+                let selected = selection == scope
+                Button { selection = scope } label: {
+                    Text(scope.rawValue)
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Theme.background : Theme.secondary)
+                        .padding(.horizontal, 11)
+                        .frame(height: 22)
+                        .background(Capsule().fill(selected ? Theme.text : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(Theme.surface))
+        .fixedSize()
+        .animation(.snappy(duration: 0.15), value: selection)
     }
 }

@@ -411,7 +411,7 @@ struct SongCard: View {
                         .frame(maxWidth: 260)
                     if unmatched > 0 {
                         Button { model.decide(song) } label: {
-                            Tag(text: "\(unmatched) to decide", color: Theme.warning, icon: "questionmark")
+                            Tag(text: "\(unmatched) to decide", color: Theme.warning)
                         }
                         .buttonStyle(.plain)
                         .help("Choose where these stems go")
