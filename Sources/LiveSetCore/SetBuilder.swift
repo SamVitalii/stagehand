@@ -10,8 +10,8 @@ public struct SetBuilder {
     public struct Options: Sendable {
         /// Empty bars between songs in the Arrangement.
         public var gapBars = 8
-        /// Live color index for switched-off tracks.
-        public var offColor = 13
+        /// Live color index for switched-off tracks: 55 is Live's mid grey, like Off in the app.
+        public var offColor = 55
         public init() {}
     }
 
