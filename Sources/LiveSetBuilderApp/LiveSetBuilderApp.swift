@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct LiveSetBuilderApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var preview = AudioPreview()
 
@@ -26,6 +27,8 @@ struct LiveSetBuilderApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 720)
         .commands {
+            // One window is the whole app, so File > Close (⌘W) shouldn't hide it.
+            CommandGroup(replacing: .saveItem) {}
             CommandGroup(replacing: .newItem) {
                 Button("Create Set…") { model.createSet() }
                     .disabled(!model.canCreate || model.setup != .ready)
@@ -59,4 +62,9 @@ struct ContentView: View {
             Text(model.notice?.message ?? "")
         }
     }
+}
+
+/// The window is the whole app, so closing it quits.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
