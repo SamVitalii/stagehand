@@ -147,7 +147,7 @@ import Testing
     let rules = try! RulesFile.decode(Data(DefaultRules.json.utf8))
 
     @Test func defaultRulesHaveLineups() {
-        #expect(rules.lineups["live drums"]?.map(\.description) == ["drum*"])
+        #expect(rules.lineups["live drums and keys"]?.map(\.description) == ["drum*", "piano*", "organ*"])
     }
 
     @Test func switchOffKeepsRoutingButDeactivates() throws {

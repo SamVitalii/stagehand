@@ -21,7 +21,6 @@ public enum DefaultRules {
   "overrides": {},
   "unmatched": "ask",
   "lineups": {
-    "live drums": ["drum*"],
     "live drums and keys": ["drum*", "piano*", "organ*"]
   },
   "scan": {

@@ -73,7 +73,7 @@ When a live player covers a part, switch those stems off for the show:
 
 ```sh
 als-gen build 3 16 24 --off "drum*,piano*"            # patterns, same matching as rules
-als-gen build 3 16 24 --lineup "live drums"           # a named list from rules.json
+als-gen build 3 16 24 --lineup "live drums and keys"  # a named list from rules.json
 ```
 
 Patterns match stem names, not returns, so `drum*` switches off `Drums` and `Drums (Live)` but leaves `Perc` and loops playing.
@@ -82,7 +82,6 @@ Named lineups live in `rules.json`:
 
 ```json5
 "lineups": {
-  "live drums": ["drum*"],
   "live drums and keys": ["drum*", "piano*", "organ*"]
 }
 ```

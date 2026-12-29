@@ -251,7 +251,7 @@ struct LineupBar: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
                     .padding(.trailing, 4)
-                chip("Nobody – full playback", .fullPlayback)
+                chip("Full Playback*", .fullPlayback)
                 ForEach(model.lineupNames, id: \.self) { chip(label(for: $0), .named($0)) }
                 chip("Custom", .custom)
             }
@@ -275,11 +275,14 @@ struct LineupBar: View {
         .animation(.snappy(duration: 0.2), value: model.lineup)
     }
 
-    /// "live drums and keys" → "Drums and keys".
+    /// "live drums and keys" → "Drums and Keys".
     func label(for name: String) -> String {
         var text = name
         if text.lowercased().hasPrefix("live ") { text = String(text.dropFirst(5)) }
-        return text.prefix(1).uppercased() + text.dropFirst()
+        let small: Set<String> = ["and", "or", "of", "the", "with"]
+        return text.split(separator: " ").enumerated().map { i, word in
+            i > 0 && small.contains(word.lowercased()) ? word.lowercased() : word.prefix(1).uppercased() + word.dropFirst()
+        }.joined(separator: " ")
     }
 
     func chip(_ title: String, _ value: AppModel.Lineup) -> some View {
@@ -300,7 +303,7 @@ struct LineupBar: View {
 
     func hint(_ value: AppModel.Lineup) -> String {
         switch value {
-        case .fullPlayback: return "Every stem plays (vocals stay off)"
+        case .fullPlayback: return "Every stem plays, except vocals: they stay in the set, switched off"
         case .named(let name):
             let patterns = model.rules?.lineups[name]?.map(\.description).joined(separator: ", ") ?? ""
             return "Switches off \(patterns). Routing is kept, so you can switch them back on in Live."
