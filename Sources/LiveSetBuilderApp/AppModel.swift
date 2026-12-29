@@ -296,10 +296,6 @@ final class AppModel: ObservableObject {
 
     // MARK: - Creating a set
 
-    func moveSongs(from source: IndexSet, to destination: Int) {
-        setList.move(fromOffsets: source, toOffset: destination)
-    }
-
     var trimmedSetName: String {
         setName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
     }

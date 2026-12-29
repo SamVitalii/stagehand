@@ -336,26 +336,57 @@ struct EmptySetView: View {
 
 struct SetListView: View {
     @EnvironmentObject private var model: AppModel
+    /// The song being dragged; the others slide out of its way as it moves.
+    @State private var dragging: StemSet?
 
     var body: some View {
-        List {
-            ForEach(Array(model.setList.enumerated()), id: \.element.url) { index, song in
-                SongCard(song: song, index: index)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 24, bottom: 5, trailing: 24))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+        ScrollView {
+            OverlayScrollers()
+            LazyVStack(spacing: 10) {
+                ForEach(Array(model.setList.enumerated()), id: \.element.url) { index, song in
+                    SongCard(song: song, index: index)
+                        .opacity(dragging == song ? 0.4 : 1)
+                        .onDrag {
+                            dragging = song
+                            return NSItemProvider(object: song.url.absoluteString as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: ReorderDrop(target: song, model: model, dragging: $dragging))
+                }
+                RouteLegend()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
             }
-            .onMove(perform: model.moveSongs)
-            OverlayScrollers().frame(height: 0).listRowBackground(Color.clear)
-            RouteLegend()
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .padding(.top, 14)
+        // A drop anywhere else in the list still ends the drag.
+        .onDrop(of: [.text], delegate: ReorderDrop(target: nil, model: model, dragging: $dragging))
+    }
+}
+
+/// Moves the dragged song to the position of the card under the pointer, live.
+struct ReorderDrop: DropDelegate {
+    let target: StemSet?
+    let model: AppModel
+    @Binding var dragging: StemSet?
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, let target, dragging != target,
+              let from = model.setList.firstIndex(of: dragging),
+              let to = model.setList.firstIndex(of: target) else { return }
+        withAnimation(.snappy(duration: 0.22)) {
+            model.setList.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }
 
