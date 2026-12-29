@@ -19,6 +19,8 @@ struct MainView: View {
                     .background(Theme.background.ignoresSafeArea())
             }
         }
+        // Content starts at the very top: the traffic lights share the first row with the headers.
+        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $model.isAsking) { QuestionsSheet().themedFocus() }
         .sheet(isPresented: Binding(get: { model.result != nil }, set: { if !$0 { model.result = nil } })) {
             if let result = model.result { ResultSheet(result: result).themedFocus() }
@@ -35,17 +37,19 @@ struct LibraryPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Shares the row with the traffic lights, which sit in the first ~76 pt.
             HStack(alignment: .firstTextBaseline) {
                 Text("Library")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Theme.text)
                 Spacer()
                 Text("\(model.stemSets.count) songs")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 38)
+            .padding(.leading, Theme.trafficLightsWidth)
+            .padding(.trailing, 18)
+            .frame(height: Theme.titleRowHeight)
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.tertiary)
@@ -66,7 +70,7 @@ struct LibraryPanel: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
                 .stroke(searchFocused ? Theme.accent.opacity(0.6) : Theme.line.opacity(0.5), lineWidth: 1))
             .padding(.horizontal, 14)
-            .padding(.top, 12)
+            .padding(.top, 6)
             .padding(.bottom, 8)
 
             ScrollView {
@@ -201,7 +205,7 @@ struct SetStage: View {
         VStack(alignment: .leading, spacing: 0) {
             SetHeader()
                 .padding(.horizontal, 32)
-                .padding(.top, 34)
+                .padding(.top, 19)
 
             LineupBar()
                 .padding(.horizontal, 32)

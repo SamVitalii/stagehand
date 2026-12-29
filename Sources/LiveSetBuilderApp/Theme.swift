@@ -11,6 +11,9 @@ enum Theme {
     static let line = Color(hex: 0x504945)
     static let footer = Color(hex: 0x2C2A28)
     static let footerHeight: CGFloat = 72
+    /// The hidden title bar's row: the traffic lights are centred in it and take this much width.
+    static let titleRowHeight: CGFloat = 52
+    static let trafficLightsWidth: CGFloat = 96
 
     static let text = Color(hex: 0xEBDBB2)
     static let secondary = Color(hex: 0xA89984)
@@ -122,6 +125,14 @@ struct WindowConfigurator: NSViewRepresentable {
             guard let window = view.window else { return }
             window.isMovableByWindowBackground = true
             window.backgroundColor = NSColor(Theme.background)
+            // An empty unified toolbar gives the taller title row, with the window buttons inset like in Safari or Notes.
+            if window.toolbar == nil {
+                window.toolbar = NSToolbar(identifier: "main")
+                window.toolbarStyle = .unified
+                window.titleVisibility = .hidden
+                window.titlebarAppearsTransparent = true
+                window.titlebarSeparatorStyle = .none
+            }
         }
         return view
     }
