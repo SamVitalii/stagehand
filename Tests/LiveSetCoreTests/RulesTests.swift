@@ -173,3 +173,21 @@ import Testing
         ])) { try RulesFile.decode(Data(json.utf8)) }
     }
 }
+
+@Suite struct SongInfoTests {
+    @Test func readsTitleKeyAndTempo() {
+        let a = SongInfo.parse("Come Holy Spirit-Hello Maker-Bbm (78bpm)")
+        #expect(a.title == "Come Holy Spirit" && a.subtitle == "Hello Maker" && a.key == "Bbm" && a.bpm == 78)
+        let b = SongInfo.parse("Worthy - Elevation Worship (D) 67.50 bpm")
+        #expect(b.title == "Worthy" && b.key == "D" && b.bpm == 68)
+        let c = SongInfo.parse("Reckless Love - Gb - 83bpm - 6-8 - Bethel Music")
+        #expect(c.subtitle == "Bethel Music" && c.key == "Gb")
+    }
+
+    @Test func leavesPlainNamesAlone() {
+        #expect(SongInfo.parse("Who You Say I Am") == SongInfo(title: "Who You Say I Am", subtitle: "", key: nil, bpm: nil))
+        #expect(SongInfo.parse("What a Beautiful Name D").key == "D")
+        #expect(SongInfo.parse("Mesias (Live)-Mesias (Live)-Gb-72-2.00bpm").bpm == nil)
+        #expect(SongInfo.parse("Freedom - Jesus Culture - MT").subtitle == "Jesus Culture")
+    }
+}

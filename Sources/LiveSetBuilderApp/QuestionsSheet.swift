@@ -2,94 +2,159 @@ import AppKit
 import LiveSetCore
 import SwiftUI
 
-/// Asks where stems go that no rule places, with a preview button for each.
+/// Asks where stems go that no rule places: listen, then click a destination.
 struct QuestionsSheet: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var preview: AudioPreview
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(model.questions.count == 1 ? "1 stem needs a decision" : "\(model.questions.count) stems need a decision")
-                .font(.title3.bold())
-            Text("No rule matches these names. Pick where each one goes; \"Every song\" saves a rule so the same name is handled automatically from now on.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            List {
-                ForEach($model.questions) { $question in
-                    QuestionRow(question: $question, returns: model.rules?.returns ?? [])
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.questions.count == 1 ? "1 stem needs a home" : "\(model.questions.count) stems need a home")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Theme.text)
+                Text("No rule matches these names. Listen, then pick where each goes. “Every song” saves a rule, so the same name is placed by itself next time.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .listStyle(.inset)
-            .frame(minHeight: 220)
+            .padding(24)
+
+            ScrollView {
+                OverlayScrollers()
+                VStack(spacing: 10) {
+                    ForEach($model.questions) { $question in
+                        QuestionCard(question: $question, returns: model.rules?.returns ?? [])
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+            }
 
             HStack {
+                let left = model.questions.filter { $0.outcome == nil }.count
+                Text(left == 0 ? "All set" : "\(left) left")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(left == 0 ? Theme.success : Theme.tertiary)
                 Spacer()
-                Button("Cancel", role: .cancel) {
+                Button("Cancel") {
                     preview.stop()
                     model.isAsking = false
                 }
+                .softButton()
                 .keyboardShortcut(.cancelAction)
-                Button("Create Set") {
+                Button(model.buildsAfterAnswers ? "Create Set" : "Save") {
                     preview.stop()
                     model.answerQuestions()
                 }
+                .primaryButton()
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canAnswerAll)
             }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .background(Theme.background.opacity(0.4))
         }
-        .padding(18)
-        .frame(width: 680, height: 460)
+        .frame(width: 720, height: 540)
+        .background(Theme.surface)
         .onDisappear { preview.stop() }
     }
 }
 
-struct QuestionRow: View {
+struct QuestionCard: View {
     @EnvironmentObject private var preview: AudioPreview
     @Binding var question: AppModel.Question
     let returns: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        let playing = preview.playing == question.stem.url
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
                 Button { preview.toggle(question.stem.url) } label: {
-                    Image(systemName: preview.playing == question.stem.url ? "stop.fill" : "play.fill")
-                        .frame(width: 16)
+                    Image(systemName: playing ? "stop.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(playing ? Theme.background : Theme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(playing ? Theme.accent : Theme.accent.opacity(0.15)))
                 }
+                .buttonStyle(.plain)
                 .help("Play from 30% in")
-                Button { NSWorkspace.shared.activateFileViewerSelecting([question.stem.url]) } label: {
-                    Image(systemName: "folder")
-                }
-                .help("Show in Finder")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(question.stem.name).bold()
-                    Text(question.song).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(question.stem.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(question.song)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.tertiary)
+                        .lineLimit(1)
                 }
                 Spacer()
-                Picker("Goes to", selection: $question.outcome) {
-                    Text("Choose…").tag(Outcome?.none)
-                    ForEach(returns, id: \.self) { Text($0).tag(Outcome?.some(.send($0))) }
-                    Divider()
-                    Text("Off (in set, silent)").tag(Outcome?.some(.off))
-                    Text("Skip (leave out)").tag(Outcome?.some(.skip))
+                Button { NSWorkspace.shared.activateFileViewerSelecting([question.stem.url]) } label: {
+                    Image(systemName: "folder").foregroundStyle(Theme.secondary)
                 }
-                .labelsHidden()
-                .frame(width: 170)
+                .buttonStyle(.plain)
+                .help("Show in Finder")
             }
-            HStack {
-                Picker("Remember", selection: $question.scope) {
-                    ForEach(AppModel.Question.Scope.allCases) { Text($0.rawValue).tag($0) }
+
+            // Destinations as coloured chips: one click per stem.
+            HStack(spacing: 6) {
+                ForEach(returns, id: \.self) { name in
+                    chip(name, .send(name), Theme.color(forReturn: name, in: returns))
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 330)
-                if question.scope == .rule {
-                    TextField("Pattern", text: $question.pattern)
-                        .help("Words that must appear in the stem name; end with * for a prefix")
-                }
+                Rectangle().fill(Theme.line).frame(width: 1, height: 18).padding(.horizontal, 2)
+                chip("Off", .off, Theme.secondary, help: "In the set, but silent")
+                chip("Skip", .skip, Theme.secondary, help: "Leave it out of the set")
             }
-            .font(.caption)
+
+            if question.outcome != nil {
+                HStack(spacing: 10) {
+                    Text("Remember for")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.tertiary)
+                    Picker("Remember", selection: $question.scope) {
+                        ForEach(AppModel.Question.Scope.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 320)
+                    if question.scope == .rule {
+                        TextField("Pattern", text: $question.pattern)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Theme.text)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.background.opacity(0.6)))
+                            .help("Words that must appear in the stem name; end with * to match the start of a word")
+                    }
+                }
+                .transition(.opacity)
+            }
         }
-        .padding(.vertical, 4)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.raised.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+            .stroke(question.outcome == nil ? Theme.warning.opacity(0.35) : .clear, lineWidth: 1))
+        .animation(.snappy(duration: 0.2), value: question.outcome)
+    }
+
+    func chip(_ title: String, _ outcome: Outcome, _ color: Color, help: String? = nil) -> some View {
+        let selected = question.outcome == outcome
+        return Button { question.outcome = outcome } label: {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(title)
+            }
+            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+            .foregroundStyle(selected ? Theme.background : Theme.text)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(selected ? color : Theme.surface))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .help(help ?? "Send to the \(title) return")
     }
 }

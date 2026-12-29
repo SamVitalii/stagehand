@@ -16,14 +16,20 @@ struct LiveSetBuilderApp: App {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(preview)
-                .frame(minWidth: 780, minHeight: 500)
+                .frame(minWidth: 900, minHeight: 560)
+                .background(WindowConfigurator())
+                .preferredColorScheme(.dark)
+                .themedFocus()
+                .tint(Theme.accent)
                 .onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 720)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Create Set…") { model.createSet() }
-                    .keyboardShortcut("n")
-                    .disabled(model.setList.isEmpty || model.setup != .ready)
+                    .disabled(!model.canCreate || model.setup != .ready)
+                Button("Choose Where Sets Are Saved…") { model.chooseOutputFolder() }
                 Divider()
                 Button("Choose Library…") { model.chooseLibrary() }
                 Button("Reload Library") { model.reload() }

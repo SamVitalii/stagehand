@@ -51,17 +51,24 @@ final class AppModel: ObservableObject {
     @Published var customOff = ""
     @Published var questions: [Question] = []
     @Published var isAsking = false
+    /// True when the decisions sheet was opened by Create Set, so answering it carries on building.
+    @Published private(set) var buildsAfterAnswers = false
     @Published private(set) var isBuilding = false
     @Published var result: BuildResult?
+    @Published var setName = "Live Set \(AppModel.dateFormatter.string(from: Date()))"
+    @Published private(set) var outputFolder: URL?
+    /// "Just this time" answers, kept until the library reloads.
+    @Published private(set) var onceAnswers: [String: Outcome] = [:]
+    @Published private(set) var infos: [URL: SongInfo] = [:]
     @Published var problem: String?
     /// An informational message (not an error), shown as an alert.
     @Published var notice: (title: String, message: String)?
 
     private var rulesURL: URL?
-    private var pendingOutput: URL?
 
     init() {
         let config = (try? MachineConfig.load()) ?? MachineConfig()
+        outputFolder = config.outputFolder.map { URL(fileURLWithPath: $0) }
         if let path = config.library { load(library: URL(fileURLWithPath: path)) }
         // When the library's drive is plugged in, carry on without making the user do anything.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { [weak self] _ in
@@ -76,21 +83,49 @@ final class AppModel: ObservableObject {
 
     var filteredSongs: [StemSet] {
         let q = search.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? stemSets : stemSets.filter { $0.displayName.localizedCaseInsensitiveContains(q) }
+        return q.isEmpty ? stemSets : stemSets.filter { $0.displayName.localizedCaseInsensitiveContains(q) || info($0).subtitle.localizedCaseInsensitiveContains(q) }
     }
 
     var lineupNames: [String] { rules?.lineups.keys.sorted() ?? [] }
 
-    func unmatchedCount(_ set: StemSet) -> Int {
-        guard let rules else { return 0 }
-        return set.stems.filter { rules.classify($0) == .unmatched }.count
+    func info(_ set: StemSet) -> SongInfo { infos[set.url] ?? SongInfo.parse(set) }
+
+    /// Where a stem goes: a "just this time" answer, then the rules. Nil when nothing places it.
+    func outcome(_ stem: Stem) -> Outcome? {
+        onceAnswers[stem.relativePath] ?? rules?.classify(stem).outcome
+    }
+
+    func unmatchedStems(_ set: StemSet) -> [Stem] {
+        guard rules?.unmatched == .ask else { return [] }
+        return set.stems.filter { outcome($0) == nil }
+    }
+
+    func unmatchedCount(_ set: StemSet) -> Int { unmatchedStems(set).count }
+
+    var unmatchedInSet: Int { setList.reduce(0) { $0 + unmatchedCount($1) } }
+
+    /// True when the chosen lineup switches this stem off (its routing is kept).
+    func isSwitchedOff(_ stem: Stem) -> Bool {
+        guard let patterns = try? switchOffPatterns(), !patterns.isEmpty else { return false }
+        let tokens = StemName.tokens(stem.name)
+        return patterns.contains { $0.matches(tokens) }
     }
 
     func isSelected(_ set: StemSet) -> Bool { setList.contains(set) }
 
+    func position(_ set: StemSet) -> Int? { setList.firstIndex(of: set) }
+
     func toggle(_ set: StemSet) {
         if let i = setList.firstIndex(of: set) { setList.remove(at: i) } else { setList.append(set) }
-        result = nil
+    }
+
+    func remove(_ set: StemSet) { setList.removeAll { $0 == set } }
+
+    func move(_ set: StemSet, by offset: Int) {
+        guard let i = setList.firstIndex(of: set) else { return }
+        let j = i + offset
+        guard setList.indices.contains(j) else { return }
+        setList.swapAt(i, j)
     }
 
     func chooseLibrary() {
@@ -151,7 +186,7 @@ final class AppModel: ObservableObject {
         do {
             try StarterTemplate.install(into: team)
         } catch {
-            problem = "Could not add the starter template: \(error)"
+            problem = "Could not add the starter template: \(Self.describe(error))"
             return
         }
         reload()
@@ -176,7 +211,7 @@ final class AppModel: ObservableObject {
         do {
             _ = try SetBuilder(template: source).build([], rules: rules, outputURL: source)
         } catch {
-            problem = "This set can't be used as a template: \(error)"
+            problem = "This set can't be used as a template: \(Self.describe(error))"
             return
         }
         let target = TeamFolder(library: libraryURL).url.appendingPathComponent("Template Project/Template.als")
@@ -249,12 +284,13 @@ final class AppModel: ObservableObject {
             self.rules = rules
             self.rulesURL = team.rules
             self.stemSets = scan.stemSets
+            self.infos = Dictionary(scan.stemSets.map { ($0.url, SongInfo.parse($0)) }, uniquingKeysWith: { a, _ in a })
             // Keep the set list, dropping songs that no longer exist.
             setList = setList.compactMap { old in scan.stemSets.first { $0.url == old.url } }
             setup = FileManager.default.fileExists(atPath: team.template.path) ? .ready : .needsTemplate(team.template)
         } catch {
             setup = .needsLibrary
-            problem = "\(error)"
+            problem = Self.describe(error)
         }
     }
 
@@ -264,29 +300,89 @@ final class AppModel: ObservableObject {
         setList.move(fromOffsets: source, toOffset: destination)
     }
 
-    /// Asks where to save, asks about unmatched stems if needed, then builds.
+    var trimmedSetName: String {
+        setName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+    }
+
+    var outputURL: URL? {
+        guard let outputFolder, !trimmedSetName.isEmpty else { return nil }
+        return outputFolder.appendingPathComponent("\(trimmedSetName) Project").appendingPathComponent("\(trimmedSetName).als")
+    }
+
+    var canCreate: Bool { !setList.isEmpty && !isBuilding && !trimmedSetName.isEmpty }
+
+    /// Builds the set, first asking about stems no rule places.
     func createSet() {
-        guard rules != nil, !setList.isEmpty else { return }
-        guard let output = askForOutput() else { return }
-        pendingOutput = output
-        let unmatched = rules!.unmatched == .ask ? rules!.unmatchedStems(in: setList) : []
-        if unmatched.isEmpty {
-            build(to: output, once: [:])
-        } else {
-            questions = unmatched.map { stem in
-                Question(stem: stem, song: setList.first { $0.stems.contains(stem) }?.displayName ?? "",
-                         pattern: StemName.key(stem.name))
-            }
-            isAsking = true
+        guard canCreate, askWhereToSave(), let output = outputURL else { return }
+        if FileManager.default.fileExists(atPath: output.path) {
+            let alert = NSAlert()
+            alert.messageText = "“\(trimmedSetName)” already exists"
+            alert.informativeText = "Replace the set in \(output.deletingLastPathComponent().path)?"
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
+        let unmatched = setList.flatMap(unmatchedStems)
+        if unmatched.isEmpty {
+            build(to: output)
+        } else {
+            ask(about: unmatched, thenBuild: true)
+        }
+    }
+
+    /// Save dialog with the set name and last folder filled in; remembers both.
+    private func askWhereToSave() -> Bool {
+        let panel = NSSavePanel()
+        panel.title = "Create Live Set"
+        panel.prompt = "Create"
+        panel.message = "Live keeps every set in a project folder, so this creates “<name> Project” here."
+        panel.nameFieldStringValue = trimmedSetName
+        panel.canCreateDirectories = true
+        panel.directoryURL = outputFolder ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let picked = panel.url else { return false }
+
+        // Folders like /Users or the top of the system disk aren't writable; say so before building, and let the user pick again.
+        let parent = picked.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parent.path) else {
+            let alert = NSAlert()
+            alert.messageText = "You can't save in “\(parent.lastPathComponent)”"
+            alert.informativeText = "macOS doesn't allow saving in that folder. Choose one of your own folders, such as Music, Documents or Desktop, or a folder on your drive."
+            alert.addButton(withTitle: "Choose Another Folder")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return false }
+            return askWhereToSave()
+        }
+
+        setName = picked.lastPathComponent.replacingOccurrences(of: ".als", with: "", options: [.caseInsensitive, .anchored, .backwards])
+        let folder = picked.deletingLastPathComponent()
+        outputFolder = folder
+        var config = (try? MachineConfig.load()) ?? MachineConfig()
+        config.outputFolder = folder.path
+        try? config.save()
+        return !trimmedSetName.isEmpty
+    }
+
+    /// Opens the decisions sheet for one song without building.
+    func decide(_ set: StemSet) {
+        let unmatched = unmatchedStems(set)
+        guard !unmatched.isEmpty else { return }
+        ask(about: unmatched, thenBuild: false)
+    }
+
+    private func ask(about stems: [Stem], thenBuild: Bool) {
+        questions = stems.map { stem in
+            let set = setList.first { $0.stems.contains(stem) } ?? stemSets.first { $0.stems.contains(stem) }
+            return Question(stem: stem, song: set.map { info($0).title } ?? "", pattern: StemName.key(stem.name))
+        }
+        buildsAfterAnswers = thenBuild
+        isAsking = true
     }
 
     var canAnswerAll: Bool { questions.allSatisfy { $0.outcome != nil } }
 
-    /// Saves the answers that should be remembered, then builds with all of them.
+    /// Saves the answers that should be remembered, then builds if Create Set opened the sheet.
     func answerQuestions() {
-        guard var rules, let rulesURL, let output = pendingOutput else { return }
-        var once: [String: Outcome] = [:]
+        guard var rules, let rulesURL else { return }
         do {
             for q in questions {
                 guard let outcome = q.outcome else { continue }
@@ -295,45 +391,32 @@ final class AppModel: ObservableObject {
                     // An earlier answer in this batch may already cover this name.
                     if rules.classify(q.stem) == .unmatched { try rules.addRule(pattern: q.pattern, outcome: outcome) }
                 case .file: rules.overrides[q.stem.relativePath] = outcome
-                case .once: once[q.stem.relativePath] = outcome
+                case .once: onceAnswers[q.stem.relativePath] = outcome
                 }
             }
             try rules.save(to: rulesURL)
         } catch {
-            problem = "Could not save your answers: \(error)"
+            problem = "Could not save your answers: \(Self.describe(error))"
             return
         }
         self.rules = rules
         isAsking = false
-        build(to: output, once: once)
+        if buildsAfterAnswers, let output = outputURL { build(to: output) }
     }
 
-    private func askForOutput() -> URL? {
-        let panel = NSSavePanel()
-        panel.title = "Create Live Set"
-        panel.prompt = "Create"
-        panel.message = "Live keeps every set in a project folder, so this creates \"<name> Project\" here."
-        panel.nameFieldStringValue = "Live Set \(Self.dateFormatter.string(from: Date()))"
-        let config = (try? MachineConfig.load()) ?? MachineConfig()
-        panel.directoryURL = config.outputFolder.map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
-        guard panel.runModal() == .OK, let picked = panel.url else { return nil }
-
-        let name = picked.deletingPathExtension().lastPathComponent
-        let folder = picked.deletingLastPathComponent()
-        let output = folder.appendingPathComponent("\(name) Project").appendingPathComponent("\(name).als")
-        if FileManager.default.fileExists(atPath: output.path) {
-            let alert = NSAlert()
-            alert.messageText = "\"\(name)\" already exists"
-            alert.informativeText = "Replace the set in \(output.deletingLastPathComponent().path)?"
-            alert.addButton(withTitle: "Replace")
-            alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        }
-        var updated = config
-        updated.outputFolder = folder.path
-        try? updated.save()
-        return output
+    func chooseOutputFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Save Sets Here"
+        panel.message = "New sets go in this folder, each in its own “<name> Project” folder"
+        panel.directoryURL = outputFolder ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        outputFolder = url
+        var config = (try? MachineConfig.load()) ?? MachineConfig()
+        config.outputFolder = url.path
+        try? config.save()
     }
 
     private func switchOffPatterns() throws -> [LiveSetCore.Pattern] {
@@ -346,7 +429,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func build(to output: URL, once: [String: Outcome]) {
+    private func build(to output: URL) {
+        let once = onceAnswers
         guard let rules, let libraryURL else { return }
         let patterns: [LiveSetCore.Pattern]
         do { patterns = try switchOffPatterns() } catch { problem = "Lineup: \(error)"; return }
@@ -367,7 +451,7 @@ final class AppModel: ObservableObject {
                 }.value
                 result = built
             } catch {
-                problem = "\(error)"
+                problem = "The set wasn't created. \(Self.describe(error))"
             }
             isBuilding = false
         }
@@ -385,9 +469,16 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    /// macOS file errors already have a readable message; the tool's own errors describe themselves.
+    static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        if [NSCocoaErrorDomain, NSPOSIXErrorDomain].contains(ns.domain) { return ns.localizedDescription }
+        return "\(error)"
+    }
+
     static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
+        f.dateFormat = "dd-MM-yyyy"
         return f
     }()
 }

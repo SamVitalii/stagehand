@@ -5,22 +5,32 @@ struct SetupView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text(title).font(.title2.bold())
+        VStack(spacing: 18) {
+            ZStack {
+                Circle().fill(Theme.accent.opacity(0.13)).frame(width: 96, height: 96)
+                Image(systemName: icon)
+                    .font(.system(size: 38, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+            }
+            Text(title)
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(Theme.text)
             Text(message)
+                .font(.system(size: 14))
+                .lineSpacing(3)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 480)
+                .foregroundStyle(Theme.secondary)
+                .frame(maxWidth: 500)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack { actions }
-                .controlSize(.large)
+            HStack(spacing: 12) { actions }
+                .padding(.top, 6)
             footer
         }
-        .padding(40)
+        .padding(48)
+        .frame(maxWidth: 640)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.surface))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
     }
 
     var icon: String {
@@ -61,16 +71,16 @@ struct SetupView: View {
     @ViewBuilder var actions: some View {
         switch model.setup {
         case .needsLibrary:
-            Button("Choose Library…") { model.chooseLibrary() }.keyboardShortcut(.defaultAction)
+            Button("Choose Library…") { model.chooseLibrary() }.primaryButton().keyboardShortcut(.defaultAction)
         case .libraryUnavailable:
-            Button("Choose Another Library…") { model.chooseLibrary() }
-            Button("Try Again") { model.reload() }.keyboardShortcut(.defaultAction)
+            Button("Choose Another Library…") { model.chooseLibrary() }.softButton()
+            Button("Try Again") { model.reload() }.primaryButton().keyboardShortcut(.defaultAction)
         case .needsRules:
-            Button("Choose Another Library…") { model.chooseLibrary() }
-            Button("Use Default Rules") { model.createDefaultRules() }.keyboardShortcut(.defaultAction)
+            Button("Choose Another Library…") { model.chooseLibrary() }.softButton()
+            Button("Use Default Rules") { model.createDefaultRules() }.primaryButton().keyboardShortcut(.defaultAction)
         case .needsTemplate:
-            Button("Use an Existing Set…") { model.useExistingSetAsTemplate() }
-            Button("Use Starter Template") { model.installStarterTemplate() }.keyboardShortcut(.defaultAction)
+            Button("Use an Existing Set…") { model.useExistingSetAsTemplate() }.softButton()
+            Button("Use Starter Template") { model.installStarterTemplate() }.primaryButton().keyboardShortcut(.defaultAction)
         case .ready:
             EmptyView()
         }
@@ -79,11 +89,11 @@ struct SetupView: View {
     @ViewBuilder var footer: some View {
         switch model.setup {
         case .libraryUnavailable:
-            ProgressView().controlSize(.small).padding(.top, 4)
+            ProgressView().controlSize(.small).tint(Theme.accent).padding(.top, 4)
         case .needsTemplate:
             Text("The starter template sends Guide and Click nowhere until you choose their outputs, so a click can't reach the audience by mistake.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.tertiary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
         default:
