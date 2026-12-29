@@ -289,3 +289,17 @@ struct RawRulesFile: Codable {
         )
     }
 }
+
+// MARK: - Changing rules
+
+extension RulesFile {
+    /// Appends a rule for one pattern. Appending is enough for a name no rule matched yet.
+    public mutating func addRule(pattern: String, outcome: Outcome, note: String? = "Added from a prompt") throws {
+        rules.append(Rule(patterns: [try Pattern(pattern)], outcome: outcome, note: note))
+    }
+
+    /// Stems in these stem sets that no rule or override decides.
+    public func unmatchedStems(in sets: [StemSet]) -> [Stem] {
+        sets.flatMap(\.stems).filter { classify($0) == .unmatched }
+    }
+}

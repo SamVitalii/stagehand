@@ -5,8 +5,13 @@ import Foundation
 public struct MachineConfig: Codable, Sendable, Equatable {
     public var version: Int = 1
     public var library: String?
+    /// Folder the app last saved a set into.
+    public var outputFolder: String?
 
-    public init(library: String? = nil) { self.library = library }
+    public init(library: String? = nil, outputFolder: String? = nil) {
+        self.library = library
+        self.outputFolder = outputFolder
+    }
 
     public static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

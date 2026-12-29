@@ -3,7 +3,30 @@
 Builds Ableton Live performance sets from a library of stem folders.
 You pick the songs, and the tool writes a `.als` with every stem routed to the right return track, based on the stem's file name.
 
-Status: working command-line tool. A SwiftUI app may follow.
+Status: working command-line tool (`als-gen`) and a SwiftUI app (`Live Set Builder.app`), both on the same core.
+
+## The app
+
+```sh
+scripts/make-app.sh                  # → build/Live Set Builder.app (universal, ad-hoc signed)
+open "build/Live Set Builder.app"
+```
+
+For development, open `Package.swift` in Xcode and run the `LiveSetBuilderApp` scheme.
+
+- First launch asks for the song library; it's remembered in the same `config.json` as the command-line tool.
+- Tick songs on the left; the set list on the right is the scene and Arrangement order (drag to reorder).
+- Pick a lineup, press **Create Set…**, choose a name and folder. The app creates `<name> Project/<name>.als`.
+- Stems no rule places get a sheet with ▶ preview, Show in Finder, a return picker and how to remember the answer.
+
+Distributing to teammates needs a **Developer ID Application** certificate (create it in the Apple Developer account), then:
+
+```sh
+SIGN_IDENTITY="Developer ID Application: <name> (<team id>)" BUNDLE_ID="<your reverse-DNS id>" scripts/make-app.sh
+ditto -c -k --keepParent "build/Live Set Builder.app" "build/Live Set Builder.zip"
+xcrun notarytool submit "build/Live Set Builder.zip" --keychain-profile <profile> --wait
+xcrun stapler staple "build/Live Set Builder.app"
+```
 
 ## Layout
 

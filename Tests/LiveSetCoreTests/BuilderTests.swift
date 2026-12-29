@@ -55,6 +55,13 @@ import Testing
 /// Runs against the real library when it's mounted; skipped elsewhere.
 @Suite(.enabled(if: FileManager.default.fileExists(atPath: ReferenceSet.template.path)))
 struct ReferenceSetTests {
+    @Test func findsTheLibraryWhenTheDriveIsPicked() {
+        let lib = ReferenceSet.library.resolvingSymlinksInPath()
+        #expect(LibraryLocator.locate(from: URL(fileURLWithPath: "/Volumes/KINGSTON")) == .existing(lib, adjusted: true))
+        #expect(LibraryLocator.locate(from: lib.appendingPathComponent("Goodness of God - Bethel - 63 - Ab/MultiTracks"))
+                == .existing(lib, adjusted: true))
+    }
+
     @Test func rebuildsTheReferenceSongs() throws {
         let rules = try RulesFile.decode(Data(DefaultRules.json.utf8))
         let scan = try Library.scan(ReferenceSet.library, settings: rules.scan)
@@ -88,4 +95,67 @@ struct ReferenceSetTests {
 enum ReferenceSet {
     static let library = URL(fileURLWithPath: "/Volumes/KINGSTON/Worship Playbacks")
     static let template = TeamFolder(library: library).template
+}
+
+@Suite struct LocatorTests {
+    /// drive/ ── Library/ (.live-set-builder, Song A/Guide.wav, Song B/MultiTracks/Bass.wav) ── Other/notes.txt
+    func makeDrive(withTeamFolder: Bool) throws -> URL {
+        let drive = FileManager.default.temporaryDirectory.appendingPathComponent("drive-\(UUID().uuidString)")
+        var files = ["Library/Song A/Guide.wav", "Library/Song B/MultiTracks/Bass.wav", "Library/Song C/Click.mp3", "Other/notes.txt"]
+        if withTeamFolder { files.append("Library/.live-set-builder/rules.json") }
+        for f in files {
+            let url = drive.appendingPathComponent(f)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: url)
+        }
+        return drive
+    }
+
+    @Test func findsLibraryFromTheDrive() throws {
+        let drive = try makeDrive(withTeamFolder: true)
+        defer { try? FileManager.default.removeItem(at: drive) }
+        let lib = drive.appendingPathComponent("Library").standardizedFileURL.resolvingSymlinksInPath()
+        #expect(LibraryLocator.locate(from: drive) == .existing(lib, adjusted: true))
+        #expect(LibraryLocator.locate(from: lib) == .existing(lib, adjusted: false))
+        #expect(LibraryLocator.locate(from: lib.appendingPathComponent("Song B/MultiTracks")) == .existing(lib, adjusted: true))
+    }
+
+    @Test func suggestsTheSongFolderParentWhenThereAreNoTeamFiles() throws {
+        let drive = try makeDrive(withTeamFolder: false)
+        defer { try? FileManager.default.removeItem(at: drive) }
+        let lib = drive.appendingPathComponent("Library").standardizedFileURL.resolvingSymlinksInPath()
+        #expect(LibraryLocator.locate(from: drive) == .fresh(lib, adjusted: true))
+        #expect(LibraryLocator.locate(from: lib) == .fresh(lib, adjusted: false))
+        #expect(LibraryLocator.locate(from: drive.appendingPathComponent("Other")) == .nothing)
+    }
+}
+
+@Suite struct StarterTemplateTests {
+    @Test func installsAndBuildsASet() throws {
+        let lib = FileManager.default.temporaryDirectory.appendingPathComponent("starter-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: lib) }
+        let team = TeamFolder(library: lib)
+        let url = try StarterTemplate.install(into: team)
+        #expect(team.template.standardizedFileURL == url.standardizedFileURL)
+        #expect(throws: BuildError.self) { try StarterTemplate.install(into: team) }  // never overwrites
+
+        // Two stems written as silent WAVs, built into a set with the starter template.
+        let song = lib.appendingPathComponent("Song")
+        try FileManager.default.createDirectory(at: song, withIntermediateDirectories: true)
+        for name in ["Guide", "Keys 1"] { try StarterTemplate.silentWAV(seconds: 2).write(to: song.appendingPathComponent("\(name).wav")) }
+        let rules = try RulesFile.decode(Data(DefaultRules.json.utf8))
+        let scan = try Library.scan(lib, settings: rules.scan)
+        let songs = try Planner.plan(scan.stemSets, rules: rules) { _ in nil }
+        let (als, report) = try SetBuilder(template: url).build(songs, rules: rules, outputURL: lib.appendingPathComponent("Out/Out.als"))
+        #expect(report.trackCount == 2)
+        let liveSet = try XMLDocument(data: try Gzip.decompress(als)).rootElement()!.child("LiveSet")!
+        #expect(SetValidator.check(liveSet, sceneCount: 1, expectedLocators: 1).isEmpty)
+
+        // Guide and Click returns have no output.
+        let returns = liveSet.child("Tracks")!.childElements.filter { $0.name == "ReturnTrack" }
+        let outputs = Dictionary(uniqueKeysWithValues: returns.map { ($0.value("Name/EffectiveName")!, $0.value("DeviceChain/AudioOutputRouting/Target")!) })
+        #expect(outputs["A-Guide"] == "AudioOut/None")
+        #expect(outputs["B-Click"] == "AudioOut/None")
+        #expect(outputs["F-Keys"] == "AudioOut/Main")
+    }
 }
