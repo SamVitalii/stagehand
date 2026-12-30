@@ -13,6 +13,7 @@ open "build/Stagehand.app"
 ```
 
 For development, open `Package.swift` in Xcode and run the `Stagehand` scheme.
+The app icon is drawn in `assets/AppIcon.svg`; `make-app.sh` renders it into `AppIcon.icns` on every build, so edit only the SVG.
 
 - First launch asks for the song library; it's remembered in the same `config.json` as the command-line tool.
 - Tick songs on the left; the set list on the right is the scene and Arrangement order (drag to reorder).
