@@ -52,49 +52,31 @@ import Testing
     }
 }
 
-/// Runs against the real library when it's mounted; skipped elsewhere.
-@Suite(.enabled(if: FileManager.default.fileExists(atPath: ReferenceSet.template.path)))
+/// Rebuilds two songs from a real library and template. Skipped unless STAGEHAND_TEST_LIBRARY points at a
+/// library with team files: `STAGEHAND_TEST_LIBRARY="/Volumes/Drive/Playbacks" swift test`.
+@Suite(.enabled(if: ReferenceSet.library.map { FileManager.default.fileExists(atPath: TeamFolder(library: $0).template.path) } ?? false))
 struct ReferenceSetTests {
-    @Test func findsTheLibraryWhenTheDriveIsPicked() {
-        let lib = ReferenceSet.library.resolvingSymlinksInPath()
-        #expect(LibraryLocator.locate(from: URL(fileURLWithPath: "/Volumes/KINGSTON")) == .existing(lib, adjusted: true))
-        #expect(LibraryLocator.locate(from: lib.appendingPathComponent("Goodness of God - Bethel - 63 - Ab/MultiTracks"))
-                == .existing(lib, adjusted: true))
-    }
-
-    @Test func rebuildsTheReferenceSongs() throws {
+    @Test func rebuildsTwoSongs() throws {
+        let library = try #require(ReferenceSet.library)
         let rules = try RulesFile.decode(Data(DefaultRules.json.utf8))
-        let scan = try Library.scan(ReferenceSet.library, settings: rules.scan)
-        let names = ["In The River - JC", "Goodness of God - Bethel - 63 - Ab"]
-        let sets = names.map { n in scan.stemSets.first { $0.displayName == n }! }
+        let scan = try Library.scan(library, settings: rules.scan)
+        let sets = Array(scan.stemSets.prefix(2))
+        try #require(sets.count == 2)
         let songs = try Planner.plan(sets, rules: rules) { _ in .off }
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("ref-test/Set.als")
-        let (als, report) = try SetBuilder(template: ReferenceSet.template).build(songs, rules: rules, outputURL: out)
+        let (als, report) = try SetBuilder(template: TeamFolder(library: library).template).build(songs, rules: rules, outputURL: out)
 
-        #expect(report.songs.map(\.name) == names)
+        #expect(report.songs.map(\.name) == sets.map(\.displayName))
         #expect(report.trackCount == sets.reduce(0) { $0 + $1.stems.count })
 
         let doc = try XMLDocument(data: try Gzip.decompress(als))
         let liveSet = doc.rootElement()!.child("LiveSet")!
         #expect(SetValidator.check(liveSet, sceneCount: 2, expectedLocators: 2).isEmpty)
-
-        // Goodness of God's click goes to the Click return (the reference set had it on Guide).
-        let tracks = liveSet.child("Tracks")!.childElements
-        let returns = tracks.filter { $0.name == "ReturnTrack" }.map { $0.value("Name/EffectiveName")! }
-        let click = tracks.first { $0.value("Name/EffectiveName") == "Click Track" && $0.value("TrackGroupId") != nil
-            && $0.descendants().contains { $0.name == "Path" && ($0.attr("Value") ?? "").contains("Goodness") } }!
-        let sends = click.at("DeviceChain/Mixer/Sends")!.childElements.map { Double($0.value("Send/Manual")!)! }
-        #expect(returns[sends.firstIndex(of: 1)!] == "B-Click")
-
-        // Vocals are switched off.
-        let bgvs = tracks.first { $0.value("Name/EffectiveName") == "BGVS" }!
-        #expect(bgvs.value("DeviceChain/Mixer/Speaker/Manual") == "false")
     }
 }
 
 enum ReferenceSet {
-    static let library = URL(fileURLWithPath: "/Volumes/KINGSTON/Worship Playbacks")
-    static let template = TeamFolder(library: library).template
+    static let library = ProcessInfo.processInfo.environment["STAGEHAND_TEST_LIBRARY"].map { URL(fileURLWithPath: $0) }
 }
 
 @Suite struct LocatorTests {

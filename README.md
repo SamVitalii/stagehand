@@ -1,121 +1,223 @@
 # Stagehand
 
-Builds Ableton Live performance sets from a library of stem folders.
-You pick the songs, and the tool writes a `.als` with every stem routed to the right return track, based on the stem's file name.
+<img src="assets/AppIcon.svg" width="96" align="right" alt="">
 
-Status: working command-line tool (`als-gen`) and a SwiftUI app (`Stagehand.app`), both on the same core.
+Stagehand builds Ableton Live sets for live shows from a library of multitrack stems.
+Pick the songs for tonight, put them in order, and it writes a Live set with one scene per song and every stem routed to the right return track, based on the stem's file name.
 
-## The app
+It's made for bands that play along to backing tracks: guide, click, drums, bass, guitars, keys.
+If someone in the band plays a part live, Stagehand switches that part's stems off for the show.
+
+## Install
+
+You need macOS 13 or later and Ableton Live 12.
+Stagehand runs on Apple silicon and Intel Macs.
+
+**With Homebrew:**
 
 ```sh
+brew install --cask samvitalii/tap/stagehand
+```
+
+**Without Homebrew:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SamVitalii/stagehand/main/scripts/install.sh | bash
+```
+
+This puts Stagehand in `/Applications`, or in `~/Applications` if you can't write to `/Applications`.
+It needs no developer tools.
+
+Pick one of the two and stick with it, so updates go to the same copy.
+
+### Update
+
+```sh
+brew upgrade stagehand        # Homebrew
+```
+
+Without Homebrew, run the `curl` line again.
+Either way, your library, rules and settings stay as they are.
+
+### Uninstall
+
+```sh
+brew uninstall stagehand      # Homebrew
+```
+
+Without Homebrew, move `Stagehand.app` to the Trash.
+The app's own setting (where your library is) lives in `~/Library/Application Support/LiveSetBuilder`.
+
+### Why there's no security warning
+
+Stagehand isn't notarized by Apple, because that requires a paid developer account.
+Both install methods remove the quarantine flag that would otherwise make macOS refuse to open the app.
+If you download the zip from the [Releases page](https://github.com/SamVitalii/stagehand/releases) in a browser instead, macOS will block it: right-click the app, choose **Open**, and confirm once.
+
+## Getting started
+
+On first launch Stagehand asks three things, once:
+
+1. **Your song library:** the folder with one folder per song and the stems inside. Picking the whole drive works too; Stagehand finds the library on it. If the drive isn't plugged in later, the app waits for it.
+2. **Routing rules:** **Use Default Rules** saves a starting set of rules into the library (see [Rules](#rules)).
+3. **A template:** the Live set that new sets copy their return tracks and outputs from. **Use Starter Template** gives you six returns (Guide, Click, Drums, Bass, Guitars, Keys). Open it in Live (**Open Template in Live** in the File menu), set each return's output to your interface, and save. Guide and Click go nowhere until you do, so a click can't reach the audience by mistake. If you already have a configured set, choose **Use an Existing Set…** instead.
+
+The rules and template are saved next to your songs, so every Mac that uses the same drive gets the same ones.
+
+## Making a set
+
+1. Click songs in the library on the left to add them to the set. Drag to reorder.
+2. Pick a lineup at the top:
+   - **Full Playback**: every stem plays (vocals stay off, as the rules say).
+   - A named lineup such as **Live Drums and Keys**: those stems are switched off because someone plays them.
+   - **Custom**: type the stems to switch off, such as `drum*, piano*`.
+3. Press **Create Set…** (⌘↩), choose a name and folder.
+
+Stagehand writes `<name> Project/<name>.als`.
+Open it in Live: songs are scenes in order (keys 1–9, then 0), and also blocks in the Arrangement with a locator at each start.
+
+If a stem's name matches no rule, Stagehand asks before writing.
+Play it, pick where it goes (or switch it off, or leave it out), and choose how to remember the answer: **Every song** saves a rule, **This file only** remembers that one file, **Just this time** doesn't save anything.
+
+## How it works
+
+### The library
+
+Every folder at the top of the library is a song.
+Any folder inside it that directly holds audio files is a stem set, so `Song/MultiTracks` and `Song/MultiTracks Short` show up as two choices.
+Song folder names like `Goodness of God - Bethel - 63 - Ab` or `Reckless Love - Gb - 83bpm` are read for the title, artist, key and tempo shown in the app.
+
+```
+Playbacks/
+├── .live-set-builder/          team files, hidden in Finder
+│   ├── rules.json
+│   └── Template Project/Template.als
+├── Song One - Artist - A - 72bpm/
+│   ├── Click.wav
+│   ├── Guide.wav
+│   ├── Bass.wav
+│   └── …
+└── Song Two/
+    └── MultiTracks/
+        └── …
+```
+
+`.live-set-builder` is hidden in Finder; press ⌘⇧. in Finder or an Open dialog to see it.
+Its name comes from the project's first name and stays, so existing libraries keep working.
+
+### The template
+
+Generated sets copy everything that isn't a song from the template: return tracks, the Main track, tempo and any other tracks.
+To change returns, outputs or widths, open the template in Live, edit it, and save.
+Keep at least one song in it: its first song group and audio track are the patterns for new tracks, including clip settings like warping and fades.
+Live only saves sets inside a project folder, which is why the template has one.
+
+### Rules
+
+`rules.json` decides where each stem goes.
+Edit it in any text editor; the app also adds rules when you answer **Every song**.
+
+```json5
+{
+  "version": 1,
+  "returns": ["Guide", "Click", "Drums", "Bass", "Guitars", "Keys"],   // the template's return tracks
+  "rules": [
+    { "match": ["bass*", "bajo*"], "send": "Bass" },
+    { "match": ["choir*", "bgv*"], "action": "off", "note": "Vocals stay in the set, switched off" }
+  ],
+  "overrides": { "Some Song/MultiTracks/Weird.wav": { "send": "Keys" } },
+  "lineups": { "live drums and keys": ["drum*", "piano*", "organ*"] },
+  "unmatched": "ask"   // "ask" | "off" | "skip"
+}
+```
+
+What a rule can do:
+
+- `"send": "Bass"` routes the stem to that return track. Returns are matched by name, so `Bass` finds `D-Bass`.
+- `"action": "off"` keeps the track in the set, switched off. The default rules do this for vocals.
+- `"action": "skip"` leaves the stem out.
+
+How names are matched:
+
+- A stem name is split into words: lowercase, accents removed, punctuation as spaces, digits split from letters. `01. Wake_Synth Bass2` becomes `01 wake synth bass 2`.
+- A pattern matches when its words appear together, in order, anywhere in the name. `synth bass` matches `Wake_Synth Bass_02`.
+- A trailing `*` lets the last word match as a prefix: `drum*` matches `Drums`. Without it the word must match exactly: `ag` matches `AG 2` but not `Agua`.
+- Overrides win over rules. Among rules, **the first match wins**, so put specific rules before broad ones (`electric piano*` before `electric*`).
+
+Comments and trailing commas are allowed, but Stagehand drops comments when it rewrites the file.
+Use `note` fields for anything worth keeping.
+
+### Lineups
+
+A lineup is a named list of stem patterns to switch off, for when a band member covers that part live.
+Patterns match stem names, not return tracks, so `drum*` switches off `Drums` and `Drums (Live)` but leaves `Perc` and loops playing.
+Switched-off tracks keep their sends, so turning one back on in Live restores its routing.
+
+### What's in a generated set
+
+- Per song: a group with one audio track per stem, a scene named after the song, an Arrangement block and a locator. Songs are 8 bars apart.
+- Each stem track sends at 0 dB to its return. Track colours match the return, and switched-off tracks are grey with the Track Activator off.
+- Before writing, Stagehand checks the set: unique IDs, valid group links, one clip slot per scene, one send per return, every audio file present.
+
+## For developers
+
+Stagehand is Swift 6 with SwiftUI and no third-party packages.
+The core (`LiveSetCore`) reads and writes `.als` files, which are gzipped XML.
+New tracks are copies of the template's pattern track and song group, with Live's internal IDs renumbered.
+
+| Path | What |
+|---|---|
+| `Sources/LiveSetCore` | Library scan, rules, planning, set building and validation |
+| `Sources/Stagehand` | The SwiftUI app |
+| `Sources/als-gen` | The command-line tool, on the same core |
+| `Tests/LiveSetCoreTests` | Swift Testing suites |
+| `assets/AppIcon.svg` | The icon; `make-app.sh` renders it on every build, so edit only the SVG |
+| `packaging/stagehand.rb` | Homebrew cask template, filled in by `release.sh` |
+| `scripts/` | Build, release and install scripts |
+| `TODO.md` | What's planned |
+
+### Build and test
+
+```sh
+swift test
 scripts/make-app.sh                  # → build/Stagehand.app (universal, ad-hoc signed)
-open "build/Stagehand.app"
+open build/Stagehand.app
 ```
 
-For development, open `Package.swift` in Xcode and run the `Stagehand` scheme.
-The app icon is drawn in `assets/AppIcon.svg`; `make-app.sh` renders it into `AppIcon.icns` on every build, so edit only the SVG.
-
-- First launch asks for the song library; it's remembered in the same `config.json` as the command-line tool.
-- Tick songs on the left; the set list on the right is the scene and Arrangement order (drag to reorder).
-- Pick a lineup, press **Create Set…**, choose a name and folder. The app creates `<name> Project/<name>.als`.
-- Stems no rule places get a sheet with ▶ preview, Show in Finder, a return picker and how to remember the answer.
-
-Distributing to teammates needs a **Developer ID Application** certificate (create it in the Apple Developer account), then:
+Or open `Package.swift` in Xcode and run the `Stagehand` scheme.
+One test suite rebuilds songs from a real library; it runs when `STAGEHAND_TEST_LIBRARY` points at one:
 
 ```sh
-SIGN_IDENTITY="Developer ID Application: <name> (<team id>)" BUNDLE_ID="<your reverse-DNS id>" scripts/make-app.sh
-ditto -c -k --keepParent "build/Stagehand.app" "build/Stagehand.zip"
-xcrun notarytool submit "build/Stagehand.zip" --keychain-profile <profile> --wait
-xcrun stapler staple "build/Stagehand.app"
+STAGEHAND_TEST_LIBRARY="/Volumes/Drive/Playbacks" swift test
 ```
 
-## Layout
-
-| Where | What | Who edits it |
-|---|---|---|
-| `~/Library/Application Support/LiveSetBuilder/config.json` | Path to the song library on this Mac | `als-gen config set-library` |
-| `<library>/.live-set-builder/rules.json` | How stem names map to return tracks | The team, by hand or through the tool |
-| `<library>/.live-set-builder/Template Project/Template.als` | Returns, outputs and Main track for generated sets | The team, in Live |
-
-The rules and template live inside the library, so they travel with the drive and every Mac uses the same ones.
-The template sits in its own project folder because Live only saves sets inside one; a loose `.live-set-builder/template.als` is also accepted.
-To edit it, open it in Live, change returns, outputs or widths, and save. Keep at least one song in it: its first song group and audio track are the patterns for new tracks.
-`.live-set-builder` is hidden in Finder; press Cmd+Shift+. in an Open dialog to see it.
-The `.live-set-builder` and `LiveSetBuilder` folder names come from the tool's first name and stay as they are, so existing libraries and settings keep working.
-
-## Commands
+### Command line
 
 ```sh
 swift build
-.build/debug/als-gen config set-library "/Volumes/KINGSTON/Worship Playbacks"
+.build/debug/als-gen config set-library "/Volumes/Drive/Playbacks"
 .build/debug/als-gen init           # writes the default rules.json into the library (never overwrites)
-.build/debug/als-gen list           # numbered list of songs (stem sets) in the library
-.build/debug/als-gen check          # classifies every stem and lists the unmatched ones; exit code 2 if any
-.build/debug/als-gen check --ask    # asks about each unmatched stem and saves the answers to rules.json
-.build/debug/als-gen build 78 77 "Goodness of God" --out "~/Music/Sunday Project/Sunday.als"
-.build/debug/als-gen build --all    # every song: the fallback project
+.build/debug/als-gen list           # numbered list of songs (stem sets)
+.build/debug/als-gen check          # classifies every stem and lists unmatched ones; exit code 2 if any
+.build/debug/als-gen check --ask    # asks about each unmatched stem and saves the answers
+.build/debug/als-gen build 12 7 "Song Name" --out "~/Music/Sunday Project/Sunday.als"
+.build/debug/als-gen build 3 16 --lineup "live drums and keys"
+.build/debug/als-gen build 3 16 --off "drum*,piano*"
+.build/debug/als-gen build --all    # every song in one set
 ```
 
 Songs are picked by their number in `list`, their full name, or a unique part of it.
 Without `--out`, the set goes to `./Live Set <date> Project/Live Set <date>.als`.
 `--library`, `--rules`, `--template`, `--unmatched ask|off|skip`, `--gap <bars>` and `--force` override the defaults; see `als-gen help`.
 
-## What a generated set contains
+### Releasing
 
-- Everything from the template that isn't a song: return tracks, Main track, tempo, other tracks.
-- Per song: a group (inside the template's top group, `Playbacks` in ours) with one audio track per stem, a scene named after the song (keys 1–9, then 0), an Arrangement block, and a locator at its start. Songs are 8 bars apart.
-- Each stem track sends at 0 dB to its return; switched-off tracks have the Track Activator off. Clip settings (warping, follow actions, fades) are copied from the template's clips.
-- Before writing, the tool checks the set: unique IDs, valid group links, one slot per scene, one send per return, every audio file present.
-
-How it works: the first audio track that has both a Session clip and an Arrangement clip, and the song group it sits in, are the patterns. They're copied for every new song and stem, with Live's internal IDs renumbered. Return tracks are matched to `rules.json` returns by name (`Guide` matches `A-Guide`).
-
-## Lineups: switching off what the band plays live
-
-When a live player covers a part, switch those stems off for the show:
+Releases are GitHub Releases plus a cask in [SamVitalii/homebrew-tap](https://github.com/SamVitalii/homebrew-tap).
+With the [GitHub CLI](https://cli.github.com) logged in and the tap cloned next to this repo:
 
 ```sh
-als-gen build 3 16 24 --off "drum*,piano*"            # patterns, same matching as rules
-als-gen build 3 16 24 --lineup "live drums and keys"  # a named list from rules.json
+GITHUB_REPO=SamVitalii/stagehand scripts/release.sh 0.2.0
 ```
 
-Patterns match stem names, not returns, so `drum*` switches off `Drums` and `Drums (Live)` but leaves `Perc` and loops playing.
-Switched-off tracks keep their sends, so switching one back on in Live restores its routing.
-Named lineups live in `rules.json`:
-
-```json5
-"lineups": {
-  "live drums and keys": ["drum*", "piano*", "organ*"]
-}
-```
-
-## Library scan
-
-Every top-level folder is a song.
-Any folder inside it that directly contains audio files is one selectable stem set, so `Song/MultiTracks` and `Song/MultiTracks Short` show up as two choices.
-Folders listed under `scan.ignore` (Live's `Samples/Processed`, `Backup`, …) are skipped.
-
-## rules.json
-
-```json5
-{
-  "version": 1,
-  "returns": ["Guide", "Click", "Drums", "Bass", "Guitars", "Keys"],   // must match the template's return tracks
-  "rules": [
-    { "match": ["bass*", "bajo*"], "send": "Bass" },
-    { "match": ["choir*", "bgv*"], "action": "off", "note": "Vocals stay in the set, switched off" }
-  ],
-  "overrides": { "Some Song/MultiTracks/Weird.wav": { "send": "Keys" } },
-  "unmatched": "ask"   // "ask" | "off" | "skip"
-}
-```
-
-Matching:
-
-- A stem name is split into words: lowercase, accents removed, punctuation treated as spaces, digits split from letters. `01. Wake_Synth Bass2` becomes `01 wake synth bass 2`.
-- A pattern matches when its words appear together, in order, anywhere in the name. `synth bass` matches `Wake_Synth Bass_02`.
-- A trailing `*` lets the last word match as a prefix: `drum*` matches `Drums`. Without it the word must match exactly: `ag` matches `AG 2` but not `Agua`.
-- Overrides win over rules. Among rules, **the first match wins**, so put specific rules before broad ones (`electric piano*` before `electric*`).
-
-Outcomes: `"send": "<return>"` routes the track to that return, `"action": "off"` keeps the track but switches it off, `"action": "skip"` leaves it out.
-
-Comments and trailing commas are accepted, but the tool drops comments when it rewrites the file. Use `note` fields for anything worth keeping.
+It builds and zips the app, writes the cask, then asks before uploading the release and pushing the tap.
+After that, `brew upgrade` and the install script both pick up the new version.
